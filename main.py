@@ -17,7 +17,7 @@ class siakad:
         for mhs in self.mahasiswa:
             print(f"NIM: {mhs['nim']}, Nama: {mhs['nama']}")
 
-    def tampilkan_matakuliah(self):
+    def tampilkan_matakuliah(self):uyh
         for mk in self.matakuliah:
             print(f"Kode Matkul: {mk['kode_matkul']}, Nama Matkul: {mk['nama_matkul']}")
 
