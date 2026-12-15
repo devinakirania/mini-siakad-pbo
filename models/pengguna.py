@@ -25,6 +25,9 @@ class Pengguna(ABC):
         if not pass_baru:
             print("[GAGAL] Password baru tidak boleh kosong!")
             return
+        if pass_baru == self.password:
+            print("[GAGAL] Password baru tidak boleh sama dengan password lama!")
+            return
         if pass_baru != konfirmasi:
             print("[GAGAL] Konfirmasi password baru tidak cocok!")
             return
