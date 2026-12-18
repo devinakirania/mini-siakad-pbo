@@ -31,14 +31,18 @@ class KelasKuliah:
             raise ValueError("Kapasitas harus lebih dari 0!")
         self.__kapasitas = kapasitas
 
-    def atur_jadwal(self, hari, jam, ruangan):
-        if hari not in self.HARI_VALID:
-            raise ValueError("Hari tidak valid! Pilih: " + ", ".join(self.HARI_VALID))
+    @staticmethod
+    def validasi_jam(jam):
         if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d", jam):
             raise ValueError("Format jam harus HH:MM-HH:MM, contoh 08:00-10:00!")
         mulai, selesai = jam.split("-")
         if mulai >= selesai:
             raise ValueError("Jam selesai harus lebih besar dari jam mulai!")
+
+    def atur_jadwal(self, hari, jam, ruangan):
+        if hari not in self.HARI_VALID:
+            raise ValueError("Hari tidak valid! Pilih: " + ", ".join(self.HARI_VALID))
+        self.validasi_jam(jam)
         if not ruangan:
             raise ValueError("Ruangan wajib diisi!")
         self.hari = hari
@@ -47,6 +51,11 @@ class KelasKuliah:
 
     def sudah_ada_jadwal(self):
         return bool(self.hari and self.jam and self.ruangan)
+    
+    def kosongkan_jadwal(self):
+        self.hari = None
+        self.jam = None
+        self.ruangan = None
 
     def sisa_kapasitas(self, jumlah_terisi):
         return self.__kapasitas - jumlah_terisi
