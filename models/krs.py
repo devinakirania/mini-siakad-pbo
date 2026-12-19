@@ -82,19 +82,27 @@ class KRS:
             return str(cek[0].get("nim") or nim_kandidat).strip()
         return None
 
-    def ambil_krs_mahasiswa(self, nim: str) -> list[dict]:
-        rows = (
+    def _query_krs_rows(self, nim: str) -> list[dict]:
+        return (
             self.db.client.table("krs_nilai")
             .select(
                 "*, kelas_kuliah(id_kelas, nama_kelas, kapasitas, hari, jam, ruangan, "
                 "matakuliah(kode_mk, nama_mk, sks), dosen(nama))"
             )
-            .eq("nim", nim)
+            .eq("nim", str(nim).strip())
             .execute()
             .data
             or []
         )
-        return rows
+
+    def ambil_krs_mahasiswa(self, nim: str) -> list[dict]:
+        rows = self._query_krs_rows(nim)
+        if rows:
+            return rows
+        nim_resolved = self._selesaikan_nim_terdaftar(nim)
+        if nim_resolved and str(nim_resolved).strip() != str(nim).strip():
+            return self._query_krs_rows(nim_resolved)
+        return []
 
     def hitung_transkrip_dan_ipk(self, nim: str) -> tuple[list[dict], float, int]:
         rows = self.ambil_krs_mahasiswa(nim)
