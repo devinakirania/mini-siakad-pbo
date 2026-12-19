@@ -1,5 +1,7 @@
 from models.pengguna import Pengguna
 from models.matakuliah import MataKuliah
+from models.kelaskuliah import KelasKuliah
+
 
 
 class Admin(Pengguna):
@@ -411,11 +413,386 @@ class Admin(Pengguna):
                 self.kelola_dosen()
             elif pilihan == "3":
                 self.mk_service.menu()
+            elif pilihan == "4":
+                self.kelola_kelas()
+            elif pilihan == "5":
+                self.kelola_jadwal()
+            elif pilihan == "6":
+                self.lihat_krs_mahasiswa()
+            elif pilihan == "7":
+                self.laporan_akademik()
             elif pilihan == "8":
                 self.reset_password_pengguna()
             elif pilihan == "9":
                 self.ubah_password()
-            elif pilihan in ["4", "5", "6", "7"]:
-                print("\n[INFO] Menu ini belum tersedia (dalam tahap pengembangan).")
             else:
                 print("\n[PERINGATAN] Pilihan tidak valid! Masukkan angka 0 sampai 9.")
+
+        # --- MENU 4: KELOLA KELAS PERKULIAHAN ---
+    def _buat_objek_kelas(self, row):
+        return KelasKuliah(
+            row["id_kelas"], row["kode_mk"], row["nidn_dosen"],
+            row["nama_kelas"], row["kapasitas"],
+            row.get("hari"), row.get("jam"), row.get("ruangan"),
+        )
+
+    def _ambil_daftar_kelas(self):
+        data = self.db.client.table("kelas_kuliah").select("*").order("id_kelas").execute().data or []
+        return [self._buat_objek_kelas(row) for row in data]
+
+    def _tampilkan_kelas(self):
+        try:
+            daftar_kelas = self._ambil_daftar_kelas()
+            if not daftar_kelas:
+                print("\n[INFO] Belum ada data kelas kuliah.")
+                return []
+            print("\n=== DATA KELAS PERKULIAHAN ===")
+            print(f"{'ID':<5} | {'Kode MK':<10} | {'Nama Kelas':<15} | {'NIDN Dosen':<15} | {'Kapasitas':<9}")
+            print("-" * 66)
+            for kelas in daftar_kelas:
+                print(
+                    f"{str(kelas.id_kelas):<5} | {str(kelas.kode_mk):<10} | "
+                    f"{str(kelas.nama_kelas):<15} | {str(kelas.get_nidn_dosen()):<15} | "
+                    f"{str(kelas.get_kapasitas()):<9}"
+                )
+            return daftar_kelas
+        except Exception as e:
+            print(f"[ERROR] Gagal menampilkan kelas: {e}")
+            return []
+
+    def _tambah_kelas(self):
+        print("\n=== TAMBAH KELAS PERKULIAHAN ===")
+        try:
+            mk = self.db.client.table("matakuliah").select("*").execute().data or []
+            dosen = self.db.client.table("dosen").select("nidn, nama").execute().data or []
+            if not mk or not dosen:
+                print("[GAGAL] Data mata kuliah atau dosen masih kosong.")
+                return
+
+            print("\nDaftar Mata Kuliah:")
+            for m in mk:
+                print(f"  {m.get('kode_mk')} - {m.get('nama_mk', m.get('nama', ''))}")
+            kode_mk = input("\nKode MK : ").strip()
+            if not any(m.get("kode_mk") == kode_mk for m in mk):
+                print("[GAGAL] Kode MK tidak ditemukan.")
+                return
+
+            print("\nDaftar Dosen:")
+            for d in dosen:
+                print(f"  {d.get('nidn')} - {d.get('nama')}")
+            nidn = input("\nNIDN Dosen : ").strip()
+            if not any(d.get("nidn") == nidn for d in dosen):
+                print("[GAGAL] NIDN tidak ditemukan.")
+                return
+
+            nama_kelas = input("Nama Kelas (contoh TIF RP 25F) : ").strip()
+            if not nama_kelas:
+                print("[GAGAL] Nama kelas wajib diisi!")
+                return
+
+            kapasitas_raw = input("Kapasitas : ").strip()
+            if not kapasitas_raw.isdigit():
+                print("[GAGAL] Kapasitas harus berupa angka!")
+                return
+            kapasitas = int(kapasitas_raw)
+
+            kelas = KelasKuliah(None, kode_mk, nidn, nama_kelas, 1)
+            kelas.set_kapasitas(kapasitas)
+            self.db.client.table("kelas_kuliah").insert(kelas.to_dict()).execute()
+            print("[BERHASIL] Kelas ditambahkan.")
+        except ValueError as e:
+            print(f"[GAGAL] Input tidak valid: {e}")
+        except Exception as e:
+            print(f"[ERROR] Gagal menambah kelas: {e}")
+
+    def _ubah_kelas(self):
+        print("\n=== UBAH DATA KELAS ===")
+        daftar_kelas = self._tampilkan_kelas()
+        if not daftar_kelas:
+            return
+
+        id_pilih = input("\nMasukkan ID kelas yang akan diubah: ").strip()
+        pilihan = [k for k in daftar_kelas if str(k.id_kelas) == id_pilih]
+        if not pilihan:
+            print("[GAGAL] ID kelas tidak ditemukan.")
+            return
+
+        kelas = pilihan[0]
+        try:
+            print(
+                f"Saat ini -> Dosen: {kelas.get_nidn_dosen()} | Nama Kelas: {kelas.nama_kelas} "
+                f"| Kapasitas: {kelas.get_kapasitas()}"
+            )
+            nidn_baru = input("NIDN dosen baru (kosongkan jika tetap)  : ").strip()
+            nama_baru = input("Nama kelas baru (kosongkan jika tetap)  : ").strip()
+            kapasitas_baru_raw = input("Kapasitas baru (kosongkan jika tetap)   : ").strip()
+
+            if not nidn_baru and not nama_baru and not kapasitas_baru_raw:
+                print("[INFO] Tidak ada perubahan data.")
+                return
+
+            if nidn_baru:
+                ada = self.db.client.table("dosen").select("nidn").eq("nidn", nidn_baru).execute().data
+                if not ada:
+                    print("[GAGAL] NIDN tidak ditemukan.")
+                    return
+                kelas.set_nidn_dosen(nidn_baru)
+            if nama_baru:
+                kelas.nama_kelas = nama_baru
+            if kapasitas_baru_raw:
+                if not kapasitas_baru_raw.isdigit():
+                    print("[GAGAL] Kapasitas harus berupa angka!")
+                    return
+                kelas.set_kapasitas(int(kapasitas_baru_raw))
+
+            self.db.client.table("kelas_kuliah").update({
+                "nidn_dosen": kelas.get_nidn_dosen(),
+                "nama_kelas": kelas.nama_kelas,
+                "kapasitas": kelas.get_kapasitas(),
+            }).eq("id_kelas", kelas.id_kelas).execute()
+            print(f"[BERHASIL] Kelas ID '{kelas.id_kelas}' diperbarui.")
+        except ValueError as e:
+            print(f"[GAGAL] Input tidak valid: {e}")
+        except Exception as e:
+            print(f"[ERROR] Gagal mengubah kelas: {e}")
+
+    def _hapus_kelas(self):
+        print("\n=== HAPUS DATA KELAS ===")
+        daftar_kelas = self._tampilkan_kelas()
+        if not daftar_kelas:
+            return
+
+        id_pilih = input("\nMasukkan ID kelas yang akan dihapus: ").strip()
+        pilihan = [k for k in daftar_kelas if str(k.id_kelas) == id_pilih]
+        if not pilihan:
+            print("[GAGAL] ID kelas tidak ditemukan.")
+            return
+
+        kelas = pilihan[0]
+        try:
+            konfirmasi = input(
+                f"Hapus kelas '{kelas.kode_mk} - {kelas.nama_kelas}'? (y/n): "
+            ).strip().lower()
+            if konfirmasi != "y":
+                print("[INFO] Penghapusan dibatalkan.")
+                return
+
+            self.db.client.table("kelas_kuliah").delete().eq("id_kelas", kelas.id_kelas).execute()
+            print(f"[BERHASIL] Kelas ID '{kelas.id_kelas}' dihapus.")
+        except Exception as e:
+            print(f"[ERROR] Gagal menghapus kelas (mungkin sudah dipakai di KRS mahasiswa): {e}")
+
+    def kelola_kelas(self):
+        while True:
+            print("\n--- KELOLA KELAS PERKULIAHAN ---")
+            print("1. Lihat Kelas")
+            print("2. Tambah Kelas")
+            print("3. Ubah Data Kelas")
+            print("4. Hapus Data Kelas")
+            print("0. Kembali ke Menu Admin")
+            pilih = input("Pilih aksi: ").strip()
+            if pilih == "1":
+                self._tampilkan_kelas()
+            elif pilih == "2":
+                self._tambah_kelas()
+            elif pilih == "3":
+                self._ubah_kelas()
+            elif pilih == "4":
+                self._hapus_kelas()
+            elif pilih == "0":
+                break
+            else:
+                print("[PERINGATAN] Pilihan tidak valid.")
+
+    # --- MENU 5: KELOLA JADWAL PERKULIAHAN ---
+    def _tampilkan_jadwal(self):
+        try:
+            daftar_kelas = self._ambil_daftar_kelas()
+            if not daftar_kelas:
+                print("\n[INFO] Belum ada kelas kuliah.")
+                return []
+            print("\n===== JADWAL PERKULIAHAN =====")
+            print(f"{'ID':<5} | {'Kode MK':<10} | {'Kelas':<15} | {'Hari':<8} | {'Jam':<13} | {'Ruangan':<10}")
+            print("-" * 74)
+            for kelas in daftar_kelas:
+                print(
+                    f"{str(kelas.id_kelas):<5} | {str(kelas.kode_mk):<10} | "
+                    f"{str(kelas.nama_kelas):<15} | {str(kelas.hari or '-'):<8} | "
+                    f"{str(kelas.jam or '-'):<13} | {str(kelas.ruangan or '-'):<10}"
+                )
+            return daftar_kelas
+        except Exception as e:
+            print(f"[ERROR] Gagal menampilkan jadwal: {e}")
+            return []
+
+    def _atur_jadwal(self):
+        daftar_kelas = self._tampilkan_jadwal()
+        if not daftar_kelas:
+            return
+
+        id_pilih = input("\nMasukkan ID kelas yang jadwalnya diatur (kosongkan untuk batal): ").strip()
+        if not id_pilih:
+            return
+        pilihan = [k for k in daftar_kelas if str(k.id_kelas) == id_pilih]
+        if not pilihan:
+            print("[GAGAL] ID kelas tidak ditemukan.")
+            return
+
+        kelas = pilihan[0]
+        try:
+            hari = input("Hari: ").strip().capitalize()
+            if hari not in KelasKuliah.HARI_VALID:
+                print("[GAGAL] Hari tidak valid! Pilih: " + ", ".join(KelasKuliah.HARI_VALID))
+                return
+            jam = input("Jam (contoh 08:00-10:00): ").strip()
+            KelasKuliah.validasi_jam(jam)
+            ruangan = input("Ruangan: ").strip()
+            kelas.atur_jadwal(hari, jam, ruangan)
+
+            self.db.client.table("kelas_kuliah").update(
+                {"hari": kelas.hari, "jam": kelas.jam, "ruangan": kelas.ruangan}
+            ).eq("id_kelas", kelas.id_kelas).execute()
+            print("[BERHASIL] Jadwal disimpan.")
+        except ValueError as e:
+            print(f"[GAGAL] {e}")
+        except Exception as e:
+            print(f"[ERROR] Gagal mengatur jadwal: {e}")
+
+    def _kosongkan_jadwal(self):
+        daftar_kelas = self._tampilkan_jadwal()
+        if not daftar_kelas:
+            return
+
+        id_pilih = input("\nMasukkan ID kelas yang jadwalnya dikosongkan (kosongkan untuk batal): ").strip()
+        if not id_pilih:
+            return
+        pilihan = [k for k in daftar_kelas if str(k.id_kelas) == id_pilih]
+        if not pilihan:
+            print("[GAGAL] ID kelas tidak ditemukan.")
+            return
+
+        kelas = pilihan[0]
+        if not kelas.sudah_ada_jadwal():
+            print("[INFO] Kelas ini belum punya jadwal.")
+            return
+
+        try:
+            konfirmasi = input(
+                f"Kosongkan jadwal kelas '{kelas.kode_mk} - {kelas.nama_kelas}'? (y/n): "
+            ).strip().lower()
+            if konfirmasi != "y":
+                print("[INFO] Dibatalkan.")
+                return
+
+            kelas.kosongkan_jadwal()
+            self.db.client.table("kelas_kuliah").update(
+                {"hari": "", "jam": "", "ruangan": ""}
+            ).eq("id_kelas", kelas.id_kelas).execute()
+            print("[BERHASIL] Jadwal dikosongkan.")
+        except Exception as e:
+            print(f"[ERROR] Gagal mengosongkan jadwal: {e}")
+
+    def kelola_jadwal(self):
+        while True:
+            print("\n--- KELOLA JADWAL PERKULIAHAN ---")
+            print("1. Lihat Jadwal")
+            print("2. Atur Jadwal")
+            print("3. Kosongkan Jadwal")
+            print("0. Kembali ke Menu Admin")
+            pilih = input("Pilih aksi: ").strip()
+            if pilih == "1":
+                self._tampilkan_jadwal()
+            elif pilih == "2":
+                self._atur_jadwal()
+            elif pilih == "3":
+                self._kosongkan_jadwal()
+            elif pilih == "0":
+                break
+            else:
+                print("[PERINGATAN] Pilihan tidak valid.")
+
+    # --- MENU 6: LIHAT DATA KRS MAHASISWA ---
+    def lihat_krs_mahasiswa(self):
+        print("\n=== DATA KRS MAHASISWA PER MATA KULIAH ===")
+        try:
+            mk = self.db.client.table("matakuliah").select("*").execute().data or []
+            if not mk:
+                print("[INFO] Belum ada data mata kuliah.")
+                return
+
+            print(f"{'Kode MK':<10} | {'Nama Mata Kuliah':<35}")
+            print("-" * 48)
+            for m in mk:
+                print(f"{str(m.get('kode_mk', '')):<10} | {str(m.get('nama_mk', m.get('nama', ''))):<35}")
+
+            kode_mk = input("\nMasukkan kode mata kuliah: ").strip()
+            kelas = self.db.client.table("kelas_kuliah").select("*").eq("kode_mk", kode_mk).execute().data or []
+            if not kelas:
+                print(f"[INFO] Belum ada kelas untuk mata kuliah '{kode_mk}'.")
+                return
+
+            nama_kelas = {k["id_kelas"]: k.get("nama_kelas", "") for k in kelas}
+            krs = self.db.client.table("krs_nilai").select("*").in_("id_kelas", list(nama_kelas)).execute().data or []
+            if not krs:
+                print(f"[INFO] Belum ada mahasiswa yang mengambil '{kode_mk}'.")
+                return
+
+            nim_list = list({r["nim"] for r in krs})
+            mhs = self.db.client.table("mahasiswa").select("nim, nama").in_("nim", nim_list).execute().data or []
+            nama_by_nim = {m["nim"]: m["nama"] for m in mhs}
+
+            print(f"\n=== MAHASISWA YANG MENGAMBIL {kode_mk} ===")
+            print(f"{'No':<4} | {'NIM':<15} | {'Nama Mahasiswa':<25} | {'Kelas':<15}")
+            print("-" * 68)
+            for idx, r in enumerate(krs, start=1):
+                print(
+                    f"{idx:<4} | {str(r['nim']):<15} | "
+                    f"{str(nama_by_nim.get(r['nim'], '-')):<25} | "
+                    f"{str(nama_kelas.get(r['id_kelas'], '-')):<15}"
+                )
+        except Exception as e:
+            print(f"[ERROR] Gagal menampilkan data KRS: {e}")
+
+   
+    # --- MENU 7: LAPORAN AKADEMIK ---
+    def laporan_akademik(self):
+        print("\n=== LAPORAN AKADEMIK ===")
+        try:
+            tabel = self.db.client.table
+            mahasiswa = tabel("mahasiswa").select("nim").execute().data or []
+            kelas = tabel("kelas_kuliah").select("id_kelas").execute().data or []
+            krs = tabel("krs_nilai").select("*").execute().data or []
+            sudah_dinilai = [r for r in krs if r.get("nilai_huruf")]
+
+            print("\n=== RINGKASAN DATA AKADEMIK ===")
+            print(f"{'Keterangan':<35} | {'Jumlah':>8}")
+            print("-" * 49)
+
+            laporan = [
+                ("Jumlah Mahasiswa", len(mahasiswa)),
+                ("Jumlah Kelas", len(kelas)),
+                ("Jumlah KRS", len(krs)),
+                ("KRS yang sudah ada nilai", len(sudah_dinilai)),
+                ("KRS yang belum ada nilai", len(krs) - len(sudah_dinilai))
+            ]
+
+            for keterangan, jumlah in laporan:
+                print(f"{keterangan:<35} | {jumlah:>8}")
+
+            print("-" * 49)
+
+            print("\n=== REKAP NILAI HURUF ===")
+            print(f"{'Nilai Huruf':<35} | {'Jumlah':>8}")
+            print("-" * 49)
+
+            for huruf in ["A", "B", "C", "D", "E"]:
+                jumlah = len([
+                    r for r in sudah_dinilai
+                    if str(r["nilai_huruf"]).upper() == huruf
+                ])
+                print(f"{'Nilai ' + huruf:<35} | {jumlah:>8}")
+
+            print("-" * 49)
+
+        except Exception as e:
+            print(f"[ERROR] Gagal membuat laporan: {e}")
