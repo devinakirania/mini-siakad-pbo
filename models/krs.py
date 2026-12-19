@@ -65,6 +65,23 @@ class KRS:
             return res_alt[0]
         return {"nim": username, "nama": nama_fallback, "prodi": "-", "angkatan": "-"}
 
+    def _selesaikan_nim_terdaftar(self, nim_atau_username: str) -> str | None:
+        profil = self.ambil_profil_mahasiswa(nim_atau_username)
+        nim_kandidat = str(profil.get("nim") or nim_atau_username).strip()
+        if not nim_kandidat:
+            return None
+        cek = (
+            self.db.client.table("mahasiswa")
+            .select("nim")
+            .eq("nim", nim_kandidat)
+            .execute()
+            .data
+            or []
+        )
+        if cek:
+            return str(cek[0].get("nim") or nim_kandidat).strip()
+        return None
+
     def ambil_krs_mahasiswa(self, nim: str) -> list[dict]:
         rows = (
             self.db.client.table("krs_nilai")
@@ -176,6 +193,14 @@ class KRS:
 
     def isi_krs(self, nim: str):
         print("\n=== PENGISIAN KRS ===")
+        nim_valid = self._selesaikan_nim_terdaftar(nim)
+        if not nim_valid:
+            print(
+                f"[GAGAL] Data mahasiswa dengan NIM/username '{nim}' belum terdaftar di tabel 'mahasiswa'. "
+                "Tambahkan data mahasiswa terlebih dahulu di database sebelum mengisi KRS."
+            )
+            return
+
         kelas_tersedia = self.tampilkan_kelas_tersedia()
         if not kelas_tersedia:
             return
@@ -202,7 +227,7 @@ class KRS:
         hari_baru = str(target_kelas.get("hari", "")).strip()
         jam_baru = str(target_kelas.get("jam", "")).strip()
 
-        krs_aktif = self.ambil_krs_mahasiswa(nim)
+        krs_aktif = self.ambil_krs_mahasiswa(nim_valid)
 
         # 1. Validasi kuota kelas
         pendaftar_kelas = (
@@ -230,7 +255,7 @@ class KRS:
             int((((item.get("kelas_kuliah") or {}).get("matakuliah") or {}).get("sks")) or 0)
             for item in krs_aktif
         )
-        _, ipk, _ = self.hitung_transkrip_dan_ipk(nim)
+        _, ipk, _ = self.hitung_transkrip_dan_ipk(nim_valid)
         batas_sks = 24 if ipk >= 3.25 else 20
 
         if total_sks_aktif + sks_baru > batas_sks:
@@ -241,7 +266,7 @@ class KRS:
             return
 
         payload = {
-            "nim": nim,
+            "nim": nim_valid,
             "id_kelas": target_kelas.get("id_kelas"),
         }
         self.db.client.table("krs_nilai").insert(payload).execute()
