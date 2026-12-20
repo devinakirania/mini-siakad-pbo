@@ -1,6 +1,7 @@
 from models.pengguna import Pengguna
 from models.matakuliah import MataKuliah
 from models.kelaskuliah import KelasKuliah
+from models.matakuliah import PILIHAN_PRODI
 
 
 
@@ -67,7 +68,7 @@ class Admin(Pengguna):
         print("\n=== TAMBAH DATA MAHASISWA ===")
         nim = input("NIM               : ").strip()
         nama = input("Nama Lengkap      : ").strip()
-        prodi = input("Program Studi     : ").strip()
+        prodi = self._pilih_prodi_mahasiswa(wajib=True)
         angkatan_raw = input("Angkatan (contoh 2025): ").strip()
         password_awal = input("Password akun (kosongkan = samakan dengan NIM): ").strip()
 
@@ -126,12 +127,13 @@ class Admin(Pengguna):
                 return
 
             mhs_lama = cek[0]
+            prodi_lama = mhs_lama.get("prodi", "")
             print(
-                f"Saat ini -> Nama: {mhs_lama.get('nama')} | Prodi: {mhs_lama.get('prodi')} "
+                f"Saat ini -> Nama: {mhs_lama.get('nama')} | Prodi: {prodi_lama} "
                 f"| Angkatan: {mhs_lama.get('angkatan')}"
             )
             nama_baru = input("Nama baru (kosongkan jika tetap)    : ").strip()
-            prodi_baru = input("Prodi baru (kosongkan jika tetap)   : ").strip()
+            prodi_baru = self._pilih_prodi_mahasiswa(wajib=False, default_prodi=prodi_lama)
             angkatan_baru_raw = input("Angkatan baru (kosongkan jika tetap): ").strip()
 
             update_mhs = {}
@@ -209,6 +211,22 @@ class Admin(Pengguna):
             else:
                 print("[PERINGATAN] Pilihan tidak valid.")
 
+    def _pilih_prodi_mahasiswa(self, wajib: bool = True, default_prodi: str | None = None) -> str | None:
+        while True:
+            print("\nPilih Prodi Mahasiswa:")
+            for key, nama in PILIHAN_PRODI.items():
+                print(f"  {key}. {nama}")
+            if not wajib:
+                label = default_prodi if default_prodi else "tetap"
+                print(f"  0. Tidak diubah ({label})")
+
+            pilih = input("Masukkan pilihan angka: ").strip()
+            if not wajib and pilih == "0":
+                return None
+            if pilih in PILIHAN_PRODI:
+                return PILIHAN_PRODI[pilih]
+            print("[PERINGATAN] Pilihan tidak valid. Masukkan angka sesuai daftar.")
+
     # --- MENU 2: KELOLA DATA DOSEN ---
     def _tampilkan_dosen(self, keyword: str = "", filter_prodi: str = ""):
         try:
@@ -234,7 +252,7 @@ class Admin(Pengguna):
         print("\n=== TAMBAH DATA DOSEN ===")
         nidn = input("NIDN          : ").strip()
         nama = input("Nama Lengkap  : ").strip()
-        prodi = input("Program Studi : ").strip()
+        prodi = input("Program Studi : ").strip().title()
         password_awal = input("Password akun (kosongkan = samakan dengan NIDN): ").strip()
 
         if not nidn or not nama or not prodi:
@@ -287,7 +305,7 @@ class Admin(Pengguna):
             dsn_lama = cek[0]
             print(f"Saat ini -> Nama: {dsn_lama.get('nama')} | Prodi: {dsn_lama.get('prodi')}")
             nama_baru = input("Nama baru (kosongkan jika tetap) : ").strip()
-            prodi_baru = input("Prodi baru (kosongkan jika tetap): ").strip()
+            prodi_baru = input("Prodi baru (kosongkan jika tetap): ").strip().title()
 
             update_dsn = {}
             if nama_baru:
