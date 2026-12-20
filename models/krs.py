@@ -65,6 +65,21 @@ class KRS:
             return res_alt[0]
         return {"nim": username, "nama": nama_fallback, "prodi": "-", "angkatan": "-"}
 
+    def ambil_prodi_mahasiswa(self, nim_atau_username: str) -> str:
+        profil = self.ambil_profil_mahasiswa(nim_atau_username)
+        prodi = str(profil.get("prodi") or "").strip()
+        return prodi if prodi else "-"
+
+    @staticmethod
+    def _prodi_diizinkan(prodi_mk: str, prodi_mhs: str) -> bool:
+        mk_norm = str(prodi_mk or "").strip().lower()
+        mhs_norm = str(prodi_mhs or "").strip().lower()
+        if mk_norm == "umum":
+            return True
+        if not mhs_norm or mhs_norm == "-":
+            return False
+        return mk_norm == mhs_norm
+
     def _selesaikan_nim_terdaftar(self, nim_atau_username: str) -> str | None:
         profil = self.ambil_profil_mahasiswa(nim_atau_username)
         nim_kandidat = str(profil.get("nim") or nim_atau_username).strip()
@@ -87,7 +102,7 @@ class KRS:
             self.db.client.table("krs_nilai")
             .select(
                 "*, kelas_kuliah(id_kelas, nama_kelas, kapasitas, hari, jam, ruangan, "
-                "matakuliah(kode_mk, nama_mk, sks), dosen(nama))"
+                "matakuliah(kode_mk, nama_mk, sks, prodi), dosen(nama))"
             )
             .eq("nim", str(nim).strip())
             .execute()
@@ -157,12 +172,13 @@ class KRS:
         print(f"IPK Saat Ini  : {ipk:.2f}")
         print(f"Batas Maks SKS: {batas_sks} SKS")
 
-    def tampilkan_kelas_tersedia(self, keyword: str = "", filter_hari: str = ""):
+    def _ambil_semua_kelas_tersedia(self, keyword: str = "", filter_hari: str = "") -> list[dict]:
         if hasattr(self.db, "mahasiswa_cari_kelas"):
             data = self.db.mahasiswa_cari_kelas(keyword=keyword, filter_hari=filter_hari) or []
         else:
             query = self.db.client.table("kelas_kuliah").select(
-                "id_kelas, nama_kelas, kapasitas, hari, jam, ruangan, matakuliah(kode_mk, nama_mk, sks), dosen(nama)"
+                "id_kelas, nama_kelas, kapasitas, hari, jam, ruangan, "
+                "matakuliah(kode_mk, nama_mk, sks, prodi), dosen(nama)"
             )
             if filter_hari:
                 query = query.ilike("hari", f"%{filter_hari}%")
@@ -175,17 +191,37 @@ class KRS:
                     if kw in str((d.get("matakuliah") or {}).get("kode_mk", "")).lower()
                     or kw in str((d.get("matakuliah") or {}).get("nama_mk", "")).lower()
                 ]
+        return data
 
-        if not data:
+    def tampilkan_kelas_tersedia(
+        self,
+        keyword: str = "",
+        filter_hari: str = "",
+        nim_atau_username: str | None = None,
+        return_semua: bool = False,
+    ):
+        data = self._ambil_semua_kelas_tersedia(keyword=keyword, filter_hari=filter_hari)
+        prodi_mhs = self.ambil_prodi_mahasiswa(nim_atau_username) if nim_atau_username else None
+
+        if prodi_mhs is not None:
+            data_tampil = [
+                d
+                for d in data
+                if self._prodi_diizinkan((d.get("matakuliah") or {}).get("prodi", ""), prodi_mhs)
+            ]
+        else:
+            data_tampil = data
+
+        if not data_tampil:
             print("\n[INFO] Tidak ada kelas kuliah yang sesuai.")
-            return []
+            return data if return_semua else []
 
         semua_krs = self.db.client.table("krs_nilai").select("id_kelas").execute().data or []
 
         print("\n=== DAFTAR MATA KULIAH & KELAS TERSEDIA ===")
         print(f"{'ID':<5} | {'Kode MK':<9} | {'Nama MK':<24} | {'SKS':<3} | {'Kelas':<8} | {'Jadwal':<22} | {'Sisa':<4}")
         print("-" * 86)
-        for k in data:
+        for k in data_tampil:
             id_k = k.get("id_kelas")
             mk = k.get("matakuliah") or {}
             kapasitas = int(k.get("kapasitas") or 0)
@@ -197,7 +233,7 @@ class KRS:
                 f"{str(mk.get('nama_mk', '-')):<24} | {int(mk.get('sks') or 0):<3} | "
                 f"{str(k.get('nama_kelas', '-')):<8} | {jadwal:<22} | {sisa:<4}"
             )
-        return data
+        return data if return_semua else data_tampil
 
     def isi_krs(self, nim: str):
         print("\n=== PENGISIAN KRS ===")
@@ -209,8 +245,12 @@ class KRS:
             )
             return
 
-        kelas_tersedia = self.tampilkan_kelas_tersedia()
-        if not kelas_tersedia:
+        prodi_mhs = self.ambil_prodi_mahasiswa(nim_valid)
+        semua_kelas = self.tampilkan_kelas_tersedia(
+            nim_atau_username=nim_valid,
+            return_semua=True,
+        )
+        if not semua_kelas:
             return
 
         id_input = input("\nMasukkan ID Kelas yang ingin diambil (atau 0 untuk batal): ").strip()
@@ -219,7 +259,7 @@ class KRS:
             return
 
         target_kelas = None
-        for k in kelas_tersedia:
+        for k in semua_kelas:
             if str(k.get("id_kelas")) == id_input:
                 target_kelas = k
                 break
@@ -229,6 +269,14 @@ class KRS:
             return
 
         mk_baru = target_kelas.get("matakuliah") or {}
+        prodi_mk = str(mk_baru.get("prodi") or "-").strip()
+        if not self._prodi_diizinkan(prodi_mk, prodi_mhs):
+            print(
+                f"[GAGAL] Mata kuliah ini khusus untuk prodi {prodi_mk}, "
+                f"tidak sesuai dengan prodi Anda ({prodi_mhs})!"
+            )
+            return
+
         kode_mk_baru = str(mk_baru.get("kode_mk", "")).strip()
         sks_baru = int(mk_baru.get("sks") or 0)
         kapasitas = int(target_kelas.get("kapasitas") or 0)

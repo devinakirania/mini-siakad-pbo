@@ -3,9 +3,9 @@ from models.pengguna import Pengguna
 
 
 class Mahasiswa(Pengguna):
-    def __init__(self, username: str, password: str, nama: str, role: str, db):
-        super().__init__(username, password, nama, role, db)
-        self.krs = KRS(self.db)
+    def __init__(self, db, username: str, nama: str, role: str):
+        super().__init__(db, username, nama, role)
+        self.krs = KRS(db)
 
     def tampilkan_menu(self):
         while True:
@@ -19,17 +19,18 @@ class Mahasiswa(Pengguna):
             print("7. Transkrip Nilai & IPK")
             print("8. Ubah Password")
             print("0. Logout")
-
             pilihan = input("Pilih menu: ").strip()
-            if pilihan == "0":
-                self.logout()
-                break
-            elif pilihan == "1":
+
+            if pilihan == "1":
                 self.krs.tampilkan_profil(self.username, self.nama)
             elif pilihan == "2":
                 kw = input("Cari Kode/Nama MK (kosongkan untuk semua): ").strip()
-                hr = input("Filter Hari (kosongkan untuk semua)     : ").strip()
-                self.krs.tampilkan_kelas_tersedia(keyword=kw, filter_hari=hr)
+                hr = input("Filter Hari (kosongkan untuk semua)    : ").strip()
+                self.krs.tampilkan_kelas_tersedia(
+                    keyword=kw,
+                    filter_hari=hr,
+                    nim_atau_username=self.username,
+                )
             elif pilihan == "3":
                 self.krs.isi_krs(self.username)
             elif pilihan == "4":
@@ -42,5 +43,8 @@ class Mahasiswa(Pengguna):
                 self.krs.tampilkan_transkrip_dan_ipk(self.username)
             elif pilihan == "8":
                 self.ubah_password()
+            elif pilihan == "0":
+                print("Logout berhasil.")
+                break
             else:
                 print("\n[PERINGATAN] Pilihan tidak valid! Masukkan angka 0 sampai 8.")
