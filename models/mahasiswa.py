@@ -3,9 +3,19 @@ from models.pengguna import Pengguna
 
 
 class Mahasiswa(Pengguna):
-    def __init__(self, db, username: str, nama: str, role: str):
-        super().__init__(db, username, nama, role)
-        self.krs = KRS(db)
+    def __init__(self, *args, **kwargs):
+        db = kwargs.get("db")
+        if db is None:
+            for arg in args:
+                if hasattr(arg, "client"):
+                    db = arg
+                    break
+
+        super().__init__(*args, **kwargs)
+        if db is None:
+            db = getattr(self, "db", None)
+        self.db = db
+        self.krs = KRS(self.db)
 
     def tampilkan_menu(self):
         while True:
