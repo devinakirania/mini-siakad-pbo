@@ -41,3 +41,5 @@ SUPABASE_KEY=<anon_atau_service_key>
 - [ ] Jadwal mengajar (`kelas_kuliah`) dan daftar mahasiswa (`krs_nilai` via `id_kelas`) terbaca tanpa `42703`.
 - [ ] Input/ubah nilai menghasilkan `[OK]` dan terlihat di Rekap Nilai (Menu 6) serta transkrip mahasiswa.
 - [ ] `git status` bersih dari `.env` dan file milik anggota tim yang tidak terkait.
+
+
